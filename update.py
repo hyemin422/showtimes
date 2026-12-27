@@ -1,5 +1,5 @@
 """KOBIS 상영스케줄을 받아 site/data.json 을 만듭니다. 표준 라이브러리만 사용합니다."""
-import datetime as dt, html, http.cookiejar, json, re, sys, time, urllib.parse, urllib.request
+import datetime as dt, html, http.cookiejar, json, os, re, sys, time, urllib.parse, urllib.request
 
 BASE = "https://www.kobis.or.kr/kobis/business/mast/"
 THEATERS = [  # (KOBIS 코드, 이름, 독립영화관 여부)
@@ -19,15 +19,27 @@ token = ""
 def request(path, data=None):
     url = BASE + path + ("?CSRFToken=" + token if token else "")
     body = urllib.parse.urlencode(data).encode() if data else None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             with opener.open(url, body, timeout=30) as r:
                 time.sleep(0.3)
                 return r.read().decode("utf-8", "replace")
         except OSError:
-            if attempt == 2:
+            if attempt == 4:
                 raise
-            time.sleep(5)
+            time.sleep(5 * (attempt + 1))
+
+def previous_posters():
+    """지난번에 배포한 포스터 주소를 다시 씁니다."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" not in repo:
+        return {}
+    owner, name = repo.split("/")
+    try:
+        with urllib.request.urlopen(f"https://{owner}.github.io/{name}/data.json", timeout=20) as r:
+            return json.load(r)["posters"]
+    except (OSError, ValueError, KeyError):
+        return {}
 
 def main():
     global token
@@ -48,9 +60,19 @@ def main():
         theaters.append({"name": name, "indie": indie, "days": schedule})
     if not total:
         sys.exit("상영 정보를 하나도 받지 못했습니다. 기존 사이트를 유지합니다.")
-    posters = {}
+    posters = previous_posters()
+    failures = 0
     for title, code in codes.items():
-        page = request("mvie/searchMovieDtl.do", {"code": code, "titleYN": "Y", "isOuterReq": "false"})
+        if title in posters:
+            continue
+        try:
+            page = request("mvie/searchMovieDtl.do", {"code": code, "titleYN": "Y", "isOuterReq": "false"})
+        except OSError as e:  # 포스터는 없어도 되므로 계속 진행합니다
+            print("포스터 실패:", title, e)
+            failures += 1
+            if failures >= 3:
+                break
+            continue
         m = re.search(r"/common/mast/movie/\d{4}/\d\d/thumb_x192/thn_[0-9a-f]+\.\w+", page)
         if m:
             posters[title] = "https://www.kobis.or.kr" + m.group(0)
