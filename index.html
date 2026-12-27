@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>영화관 상영시간표</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--bg:#000;--fg:#e8e8e8;--dim:#9a9a9a;--past:#555;--line:#444;--red:#e5262b}
+*{box-sizing:border-box;border-radius:0}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:20px 14px 40px}
+h1{font-size:20px;margin:0;padding-bottom:8px;border-bottom:3px solid var(--red)}
+h2{font-size:15px;margin:24px 0 0;padding:5px 8px;border-left:5px solid var(--red);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h2 small{font-weight:normal;color:var(--dim);font-size:12px}
+p{margin:8px 0;color:var(--dim);font-size:12px}
+nav{display:flex;border:1px solid var(--line);margin-top:12px}
+nav button{flex:1;border:0;border-right:1px solid var(--line)}
+nav button:last-child{border:0}
+button,select{font:inherit;background:#000;color:var(--fg);border:1px solid var(--line);padding:6px 8px;cursor:pointer}
+button[aria-pressed=true]{background:var(--red);color:#fff;font-weight:bold}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.days button{padding:5px 9px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+td,th{border-bottom:1px solid var(--line);padding:5px 8px;vertical-align:top;text-align:left}
+th{width:34%;font-weight:normal;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+.t{display:inline-block;margin-right:11px;font-variant-numeric:tabular-nums}
+.t.past{color:var(--past);text-decoration:line-through}
+.t.next{color:var(--red);font-weight:bold}
+.movie{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid #777}
+.movie h3{margin:0 0 4px;font-size:15px;border-left:4px solid var(--red);padding-left:8px}
+.poster{position:relative;aspect-ratio:7/10;border:1px solid var(--line);background:#161616;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;font-size:12px;color:var(--dim);overflow:hidden;align-self:start}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;margin-top:12px}
+.grid button{display:flex;flex-direction:column;padding:0;border:0;text-align:left}
+.grid .poster{width:100%;margin-bottom:6px}
+.grid small{color:var(--dim)}
+a{color:var(--fg)}
+.link{border:0;padding:0;text-align:left;text-decoration:underline}
+footer{margin-top:28px;border-top:1px solid var(--line);padding-top:8px}
+@media(max-width:520px){th,td{display:block;width:100%}th{border:0;padding-bottom:0}.movie{grid-template-columns:80px minmax(0,1fr);gap:8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>영화관 상영시간표</h1>
+<p id="stamp">불러오는 중입니다.</p>
+<nav>
+<button data-v="movies">현재 상영작</button>
+<button data-v="today">오늘 상영표</button>
+<button data-v="week">주간 상영표</button>
+</nav>
+<div id="tools" class="tools"></div>
+<div id="out"></div>
+<footer>
+<p>출처: 영화진흥위원회 <a href="https://www.kobis.or.kr/kobis/business/mast/thea/findTheaterSchedule.do" target="_blank" rel="noopener">영화관입장권 통합전산망(KOBIS) 상영스케줄</a></p>
+<p>3시간마다 자동으로 갱신합니다. 뒤 날짜는 등록이 끝나지 않아 회차가 적거나 없을 수 있습니다. 예매 전에 해당 영화관에서 확인해 주시기 바랍니다.</p>
+<p>24:00 이후 표기는 다음 날 새벽입니다. 포스터 출처는 KOBIS이며, 권리는 각 배급사에 있습니다.</p>
+</footer>
+</div>
+<script>
+let TH=[],ORDER=[],DAYS=[],data=[],U={},titles=[];
+const WD="일월화수목금토";
+function now(){const p={};new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).forEach(x=>p[x.type]=x.value);return{d:p.year+p.month+p.day,t:p.hour+p.minute}}
+const label=d=>{const x=new Date(Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6)));return (x.getUTCMonth()+1)+"/"+x.getUTCDate()+"("+WD[x.getUTCDay()]+")"};
+const parse=(S,M)=>S.map(th=>th.map(s=>s?s.split(" ").map(e=>{const[k,v]=e.split(":");return{m:M[parseInt(k,36)],t:v.match(/\d{4}/g)}}):[]));
+const base=n=>n.replace(/\((DOLBYCINEMA|4D|ScreenX|IMAX|디지털 더빙)\)$/,"").trim();
+const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const state={v:"today",day:"",th:"",movie:""};
+
+function btn(text,on,fn){const b=el("button",{type:"button",textContent:text,onclick:fn});b.setAttribute("aria-pressed",on);return b}
+function select(all,opts,val,fn){const s=el("select",{onchange:e=>fn(e.target.value)},new Option(all,""));opts.forEach(([v,t])=>s.add(new Option(t,v)));s.value=val;s.setAttribute("aria-label",all);return s}
+function poster(t){
+  const box=el("div",{className:"poster"},el("span",{textContent:t}));
+  if(U[t]){
+    const img=el("img",{alt:t+" 포스터",loading:"lazy",referrerPolicy:"no-referrer"});
+    img.onerror=()=>img.remove();img.src=U[t];box.append(img);
+  }
+  return box;
+}
+const picked=i=>state.th===""||(state.th==="indie"?!!TH[i][2]:+state.th===i);
+const span=(i)=>TH[i][0]+(TH[i][2]?" [독립]":"");
+
+function schedule(day){
+  const out=document.getElementById("out"),n=now(),di=DAYS.indexOf(day);
+  const map=new Map();
+  ORDER.filter(picked).forEach(i=>data[i][di].forEach(r=>{
+    const t=base(r.m);if(state.movie&&t!==state.movie)return;
+    if(!map.has(t))map.set(t,[]);
+    map.get(t).push({i,fmt:r.m.slice(t.length).replace(/^\(|\)$/g,""),t:r.t});
+  }));
+  if(!map.size){out.append(el("p",{textContent:"등록된 상영 정보가 없습니다."}));return}
+  [...map].sort((a,b)=>new Set(b[1].map(x=>x.i)).size-new Set(a[1].map(x=>x.i)).size||a[0].localeCompare(b[0],"ko")).forEach(([title,rows])=>{
+    const tb=el("tbody",{});
+    rows.forEach(r=>{
+      let marked=false;const td=el("td",{});
+      r.t.forEach(t=>{
+        const past=day<n.d||(day===n.d&&t<n.t);
+        const s=el("span",{className:"t",textContent:t.slice(0,2)+":"+t.slice(2)});
+        if(past)s.classList.add("past");else if(day===n.d&&!marked){s.classList.add("next");marked=true}
+        td.append(s," ");
+      });
+      tb.append(el("tr",{},el("th",{scope:"row",textContent:span(r.i)+(r.fmt?" · "+r.fmt:"")}),td));
+    });
+    out.append(el("section",{className:"movie"},poster(title),el("div",{},el("h3",{textContent:title}),el("table",{},tb))));
+  });
+}
+
+function movies(){
+  const out=document.getElementById("out"),n=now(),today=DAYS.indexOf(n.d);
+  const list=titles.map(t=>{const all=new Set(),td=new Set();data.forEach((th,i)=>th.forEach((rows,d)=>{if(d>=Math.max(today,0)&&rows.some(r=>base(r.m)===t)){all.add(i);if(d===today)td.add(i)}}));return{t,all:all.size,td:td.size}}).filter(x=>x.all).sort((a,b)=>b.td-a.td||b.all-a.all);
+  out.append(el("h2",{},"현재 상영작",el("small",{textContent:"총 "+list.length+"편 · 포스터를 누르면 상영표로 이동"})));
+  const grid=el("div",{className:"grid"});
+  list.forEach(x=>grid.append(el("button",{type:"button",onclick:()=>{state.v="week";state.movie=x.t;state.th="";if(!x.td){const d=DAYS.findIndex((_,d)=>d>today&&data.some(th=>th[d].some(r=>base(r.m)===x.t)));if(d>=0)state.day=DAYS[d]}render();scrollTo(0,0)}},poster(x.t),el("b",{textContent:x.t}),el("small",{textContent:(x.td?"오늘 "+x.td+"곳":"오늘 상영 없음")+" · 기간 중 "+x.all+"곳"}))));
+  out.append(grid);
+}
+
+function render(){
+  const out=document.getElementById("out"),tools=document.getElementById("tools"),n=now();
+  out.textContent="";tools.textContent="";
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===state.v));
+  if(state.v==="movies"){movies();return}
+  if(state.v==="week"){
+    const days=el("div",{className:"tools days"});
+    DAYS.forEach(d=>days.append(btn(label(d),d===state.day,()=>{state.day=d;render()})));
+    tools.append(days);
+  }
+  tools.append(select("전체 영화관",[["indie","독립영화관만"],...ORDER.map(i=>[String(i),TH[i][0]])],state.th,v=>{state.th=v;render()}),
+    select("전체 영화",titles.map(t=>[t,t]),state.movie,v=>{state.movie=v;render()}));
+  const day=state.v==="today"?n.d:state.day;
+  if(!DAYS.includes(day)){out.append(el("p",{textContent:"수록 기간이 지났습니다. 상영표를 새로 수집해야 합니다."}));return}
+  out.append(el("p",{textContent:label(day)+" 상영표"+(day===n.d?" · 지난 회차는 취소선, 다음 회차는 붉은색":"")}));
+  schedule(day);
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{state.v=b.dataset.v;state.movie="";render()});
+fetch("data.json?"+Date.now()).then(r=>r.json()).then(j=>{
+  DAYS=j.days;U=j.posters;TH=j.theaters.map(t=>[t.name,"",t.indie]);ORDER=TH.map((_,i)=>i);
+  data=j.theaters.map(t=>t.days);
+  titles=[...new Set(data.flat(2).map(r=>base(r.m)))].sort((a,b)=>a.localeCompare(b,"ko"));
+  state.day=DAYS.includes(now().d)?now().d:DAYS[0];
+  document.getElementById("stamp").textContent="마지막 갱신 "+j.updated+" (한국 시간)";
+  render();
+}).catch(()=>{document.getElementById("stamp").textContent="상영 정보를 불러오지 못했습니다."});
+</script>
+</body>
+</html>
