@@ -42,6 +42,15 @@ a{color:var(--fg)}
 .link{border:0;padding:0;text-align:left;text-decoration:underline}
 footer{margin-top:28px;border-top:1px solid var(--line);padding-top:8px}
 @media(max-width:520px){th,td{display:block;width:100%}th{border:0;padding-bottom:0}.movie{grid-template-columns:80px minmax(0,1fr);gap:8px}}
+details{margin-top:8px;border:1px solid var(--line)}
+summary{cursor:pointer;padding:7px 8px;border-left:5px solid var(--red);font-weight:bold;display:flex;justify-content:space-between;gap:8px}
+summary small{font-weight:normal;color:var(--dim)}
+.wk th,.wk td{display:table-cell;width:auto;border-bottom:1px solid var(--line);padding:4px 2px;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums}
+.wk tr>:first-child{width:38%;text-align:left;padding-left:8px;color:var(--fg);overflow-wrap:anywhere}
+.wk thead th{color:var(--dim);font-size:11px;line-height:1.3;white-space:pre-line}
+.wk thead th.now{color:var(--red);font-weight:bold}
+.wk td{color:var(--past)}
+.wk td button{width:100%;border:0;padding:3px 0}
 #snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 #snowbtn{position:fixed;right:12px;bottom:12px;z-index:10;font-size:12px}
 </style>
@@ -54,6 +63,7 @@ footer{margin-top:28px;border-top:1px solid var(--line);padding-top:8px}
 <button data-v="movies">현재 상영작</button>
 <button data-v="today">오늘 상영표</button>
 <button data-v="week">주간 상영표</button>
+<button data-v="glance">7일 요약</button>
 </nav>
 <div id="tools" class="tools"></div>
 <div id="out"></div>
@@ -120,6 +130,35 @@ function movies(){
   out.append(grid);
 }
 
+function glance(){
+  const out=document.getElementById("out"),n=now(),ds=DAYS.map((d,i)=>[d,i]).filter(([d])=>d>=n.d);
+  if(!ds.length){out.append(el("p",{textContent:"수록 기간이 지났습니다. 상영표를 새로 수집해야 합니다."}));return}
+  out.append(el("p",{textContent:"숫자는 하루 상영 횟수입니다. 숫자를 누르면 그날 시간표가 열립니다."}));
+  let first=true;
+  ORDER.filter(picked).forEach(i=>{
+    const map=new Map();
+    ds.forEach(([,di],c)=>data[i][di].forEach(r=>{
+      const t=base(r.m);if(state.movie&&t!==state.movie)return;
+      if(!map.has(t))map.set(t,ds.map(()=>0));
+      map.get(t)[c]+=r.t.length;
+    }));
+    if(!map.size)return;
+    const head=el("tr",{},el("th",{scope:"col",textContent:"영화"}),...ds.map(([d])=>el("th",{scope:"col",className:d===n.d?"now":"",textContent:label(d).replace("(","\n(")})));
+    const body=el("tbody",{});
+    [...map].sort((a,b)=>b[1].reduce((x,y)=>x+y)-a[1].reduce((x,y)=>x+y)||a[0].localeCompare(b[0],"ko")).forEach(([title,counts])=>{
+      body.append(el("tr",{},el("th",{scope:"row",textContent:title}),...counts.map((k,c)=>{
+        if(!k)return el("td",{textContent:"·"});
+        const b=el("button",{type:"button",textContent:k,onclick:()=>{state.v="week";state.day=ds[c][0];state.th=String(i);state.movie=title;render();scrollTo(0,0)}});
+        b.setAttribute("aria-label",title+" "+label(ds[c][0])+" "+k+"회");
+        return el("td",{},b);
+      })));
+    });
+    out.append(el("details",{open:first||state.th===String(i)},el("summary",{},span(i),el("small",{textContent:map.size+"편"})),el("table",{className:"wk"},el("thead",{},head),body)));
+    first=false;
+  });
+  if(first)out.append(el("p",{textContent:"등록된 상영 정보가 없습니다."}));
+}
+
 function render(){
   const out=document.getElementById("out"),tools=document.getElementById("tools"),n=now();
   out.textContent="";tools.textContent="";
@@ -132,6 +171,7 @@ function render(){
   }
   tools.append(select("전체 영화관",[["indie","독립영화관만"],...ORDER.map(i=>[String(i),TH[i][0]])],state.th,v=>{state.th=v;render()}),
     select("전체 영화",titles.map(t=>[t,t]),state.movie,v=>{state.movie=v;render()}));
+  if(state.v==="glance"){glance();return}
   const day=state.v==="today"?n.d:state.day;
   if(!DAYS.includes(day)){out.append(el("p",{textContent:"수록 기간이 지났습니다. 상영표를 새로 수집해야 합니다."}));return}
   out.append(el("p",{textContent:label(day)+" 상영표"+(day===n.d?" · 지난 회차는 취소선, 다음 회차는 붉은색":"")}));
