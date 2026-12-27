@@ -198,7 +198,7 @@ fetch("data.json?"+Date.now()).then(r=>r.json()).then(j=>{
 <script>
 (()=>{
   const cv=document.getElementById("snow"),g=cv.getContext("2d"),btn=document.getElementById("snowbtn");
-  // 작은 흰 원. 진하기를 섞어 반투명한 눈도 보이게 합니다
+  // 작은 빨간 원. 진하기를 섞어 반투명한 눈도 보이게 합니다
   const rnd=(a,b)=>a+Math.random()*(b-a);
   let W,H,flakes=[],last=0,raf=0;
   const make=top=>{const depth=Math.random();return{x:rnd(0,W),y:top?rnd(-30,-5):rnd(0,H),
@@ -209,7 +209,7 @@ fetch("data.json?"+Date.now()).then(r=>r.json()).then(j=>{
     flakes=Array.from({length:n},()=>make(false));
   }
   function frame(t){
-    const dt=Math.min((t-(last||t))/1000,.05);last=t;g.clearRect(0,0,W,H);g.fillStyle="#fff";
+    const dt=Math.min((t-(last||t))/1000,.05);last=t;g.clearRect(0,0,W,H);g.fillStyle="#ff3b41";
     flakes.forEach((f,i)=>{
       f.y+=f.speed*dt;f.phase+=dt*.9;
       if(f.y>H+5)flakes[i]=make(true);
