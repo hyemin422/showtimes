@@ -42,6 +42,8 @@ a{color:var(--fg)}
 .link{border:0;padding:0;text-align:left;text-decoration:underline}
 footer{margin-top:28px;border-top:1px solid var(--line);padding-top:8px}
 @media(max-width:520px){th,td{display:block;width:100%}th{border:0;padding-bottom:0}.movie{grid-template-columns:80px minmax(0,1fr);gap:8px}}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+#snowbtn{position:fixed;right:12px;bottom:12px;z-index:10;font-size:12px}
 </style>
 </head>
 <body>
@@ -144,6 +146,56 @@ fetch("data.json?"+Date.now()).then(r=>r.json()).then(j=>{
   document.getElementById("stamp").textContent="마지막 갱신 "+j.updated+" (한국 시간)";
   render();
 }).catch(()=>{document.getElementById("stamp").textContent="상영 정보를 불러오지 못했습니다."});
+</script>
+<canvas id="snow" aria-hidden="true"></canvas>
+<button id="snowbtn" type="button">눈 끄기</button>
+<script>
+(()=>{
+  const cv=document.getElementById("snow"),g=cv.getContext("2d"),btn=document.getElementById("snowbtn");
+  // 여섯 갈래 눈 결정을 종류별로 한 번만 그려 둡니다
+  const sprite=kind=>{
+    const c=document.createElement("canvas");c.width=c.height=64;const x=c.getContext("2d");
+    x.translate(32,32);x.strokeStyle="#ff3b41";x.lineWidth=3;x.lineCap="round";x.shadowColor="#ff2028";x.shadowBlur=6;
+    for(let a=0;a<6;a++){
+      x.beginPath();x.moveTo(0,0);x.lineTo(0,-25);
+      const br=[[[14,8]],[[10,6],[18,7]],[[18,9]]][kind];
+      br.forEach(([d,l])=>{x.moveTo(0,-d);x.lineTo(-l*.8,-d-l*.7);x.moveTo(0,-d);x.lineTo(l*.8,-d-l*.7)});
+      if(kind===2){x.moveTo(0,-9);x.lineTo(7.8,-4.5)}
+      x.stroke();x.rotate(Math.PI/3);
+    }
+    return c;
+  };
+  const sprites=[0,1,2].map(sprite),rnd=(a,b)=>a+Math.random()*(b-a);
+  let W,H,flakes=[],last=0,raf=0;
+  const make=top=>{const depth=Math.random();return{x:rnd(0,W),y:top?rnd(-60,-20):rnd(0,H),
+    size:7+depth*depth*17,speed:16+depth*34,alpha:.3+depth*.55,sway:rnd(8,28),phase:rnd(0,6.28),
+    rot:rnd(0,6.28),spin:rnd(-.5,.5),img:sprites[Math.random()*3|0]}};
+  function resize(){
+    const r=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);
+    const n=Math.min(60,Math.round(W/22));
+    flakes=Array.from({length:n},()=>make(false));
+  }
+  function frame(t){
+    const dt=Math.min((t-(last||t))/1000,.05);last=t;g.clearRect(0,0,W,H);
+    flakes.forEach((f,i)=>{
+      f.y+=f.speed*dt;f.phase+=dt*.9;f.rot+=f.spin*dt;
+      if(f.y>H+30)flakes[i]=make(true);
+      g.save();g.globalAlpha=f.alpha;g.translate(f.x+Math.sin(f.phase)*f.sway,f.y);g.rotate(f.rot);
+      g.drawImage(f.img,-f.size/2,-f.size/2,f.size,f.size);g.restore();
+    });
+    raf=requestAnimationFrame(frame);
+  }
+  function set(on){
+    cancelAnimationFrame(raf);g.clearRect(0,0,W,H);last=0;
+    if(on)raf=requestAnimationFrame(frame);
+    btn.textContent=on?"눈 끄기":"눈 켜기";btn.dataset.on=on?"1":"";
+    try{localStorage.setItem("snow",on?"1":"0")}catch(e){}
+  }
+  let saved=null;try{saved=localStorage.getItem("snow")}catch(e){}
+  addEventListener("resize",()=>{if(innerWidth!==W)resize()});
+  btn.onclick=()=>set(!btn.dataset.on);
+  resize();set(saved!=="0");
+})();
 </script>
 </body>
 </html>
